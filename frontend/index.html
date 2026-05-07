@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SysMon - Linux 系统监控</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-card: #1a1a24;
+            --border-color: #2a2a3a;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0b0;
+            --accent-cyan: #00f5d4;
+            --accent-magenta: #f72585;
+            --accent-blue: #4361ee;
+            --accent-orange: #ff9500;
+            --accent-purple: #9b5de5;
+            --accent-green: #00ff88;
+            --accent-red: #ff3366;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .bg-grid {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                linear-gradient(rgba(0, 245, 212, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 245, 212, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 40px 24px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 48px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .logo-icon {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 8px 32px rgba(0, 245, 212, 0.3);
+        }
+
+        .logo h1 {
+            font-size: 32px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .logo span {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: var(--bg-card);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 12px var(--accent-green);
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.disconnected {
+            background: var(--accent-red);
+            box-shadow: 0 0 12px var(--accent-red);
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+            margin-bottom: 32px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .card-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .card-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .card-icon.cpu { background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue)); }
+        .card-icon.memory { background: linear-gradient(135deg, var(--accent-magenta), var(--accent-purple)); }
+        .card-icon.disk { background: linear-gradient(135deg, var(--accent-orange), var(--accent-red)); }
+
+        .card-title h3 {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .card-title span {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .card-value {
+            text-align: right;
+        }
+
+        .card-value .big {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 36px;
+            font-weight: 600;
+            line-height: 1;
+        }
+
+        .card-value .unit {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .chart-container {
+            height: 200px;
+            padding: 16px;
+        }
+
+        .chart {
+            width: 100%;
+            height: 100%;
+        }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 24px;
+        }
+
+        .detail-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        .detail-card h4 {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .detail-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .history-section {
+            margin-top: 32px;
+            background: var(--bg-card);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            padding: 24px;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .history-header h3 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .history-controls {
+            display: flex;
+            gap: 12px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover {
+            background: var(--bg-card);
+            border-color: var(--accent-cyan);
+        }
+
+        .btn.active {
+            background: var(--accent-cyan);
+            color: var(--bg-primary);
+            border-color: var(--accent-cyan);
+        }
+
+        .history-chart {
+            height: 300px;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        footer {
+            margin-top: 48px;
+            padding-top: 24px;
+            border-top: 1px solid var(--border-color);
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        footer a {
+            color: var(--accent-cyan);
+            text-decoration: none;
+        }
+
+        @media (max-width: 1200px) {
+            .grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .details-grid {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                flex-direction: column;
+                gap: 24px;
+            }
+
+            .status-bar {
+                flex-wrap: wrap;
+                justify-content: center;
+            }
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            background: var(--bg-card);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 100;
+            transition: all 0.3s ease;
+        }
+
+        .connection-status.connected {
+            border-color: var(--accent-green);
+        }
+
+        .connection-status.disconnected {
+            border-color: var(--accent-red);
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+
+    <div class="connection-status connected" id="connectionStatus">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">已连接</span>
+    </div>
+
+    <div class="container">
+        <header>
+            <div class="logo">
+                <div class="logo-icon">📊</div>
+                <div>
+                    <h1>SysMon</h1>
+                    <span>Linux 系统监控</span>
+                </div>
+            </div>
+            <div class="status-bar">
+                <div class="status-item">
+                    <span class="status-label">运行时间</span>
+                    <span class="status-value" id="uptime">00:00:00</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">数据点</span>
+                    <span class="status-value" id="dataPoints">0</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon cpu">⚡</div>
+                        <div>
+                            <h3>CPU 使用率</h3>
+                            <span>实时监控</span>
+                        </div>
+                    </div>
+                    <div class="card-value">
+                        <span class="big" id="cpuValue">0</span>
+                        <span class="unit">%</span>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart" id="cpuChart"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon memory">🧠</div>
+                        <div>
+                            <h3>内存使用</h3>
+                            <span>实时监控</span>
+                        </div>
+                    </div>
+                    <div class="card-value">
+                        <span class="big" id="memoryValue">0</span>
+                        <span class="unit">%</span>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart" id="memoryChart"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="card-icon disk">💾</div>
+                        <div>
+                            <h3>磁盘 IO</h3>
+                            <span>实时监控</span>
+                        </div>
+                    </div>
+                    <div class="card-value">
+                        <span class="big" id="diskValue">0</span>
+                        <span class="unit">MB/s</span>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <div class="chart" id="diskChart"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="details-grid">
+            <div class="detail-card">
+                <h4>CPU 详情</h4>
+                <div class="detail-row">
+                    <span class="detail-label">核心数</span>
+                    <span class="detail-value" id="cpuCores">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">用户态</span>
+                    <span class="detail-value" id="cpuUser">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">系统态</span>
+                    <span class="detail-value" id="cpuSystem">-</span>
+                </div>
+            </div>
+
+            <div class="detail-card">
+                <h4>内存详情</h4>
+                <div class="detail-row">
+                    <span class="detail-label">总内存</span>
+                    <span class="detail-value" id="memoryTotal">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">已使用</span>
+                    <span class="detail-value" id="memoryUsed">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">可用</span>
+                    <span class="detail-value" id="memoryFree">-</span>
+                </div>
+            </div>
+
+            <div class="detail-card">
+                <h4>磁盘 IO 详情</h4>
+                <div class="detail-row">
+                    <span class="detail-label">读取总量</span>
+                    <span class="detail-value" id="diskReadTotal">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">写入总量</span>
+                    <span class="detail-value" id="diskWriteTotal">-</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">读取速度</span>
+                    <span class="detail-value" id="diskReadSpeed">-</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="history-section">
+            <div class="history-header">
+                <h3>📈 历史数据查询</h3>
+                <div class="history-controls">
+                    <button class="btn active" data-duration="300">5分钟</button>
+                    <button class="btn" data-duration="1800">30分钟</button>
+                    <button class="btn" data-duration="3600">1小时</button>
+                </div>
+            </div>
+            <div class="history-chart" id="historyChart"></div>
+        </div>
+
+        <footer>
+            <p>SysMon v1.0.0 | 使用 Rust + WebSocket + ECharts 构建</p>
+        </footer>
+    </div>
+
+    <script>
+        const MAX_DATA_POINTS = 60;
+
+        const cpuChart = echarts.init(document.getElementById('cpuChart'));
+        const memoryChart = echarts.init(document.getElementById('memoryChart'));
+        const diskChart = echarts.init(document.getElementById('diskChart'));
+        const historyChart = echarts.init(document.getElementById('historyChart'));
+
+        const chartTheme = {
+            backgroundColor: 'transparent',
+            textStyle: { color: '#a0a0b0' },
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: '#1a1a24',
+                borderColor: '#2a2a3a',
+                textStyle: { color: '#fff' }
+            }
+        };
+
+        const createLineOption = (color, gradientColor) => ({
+            ...chartTheme,
+            grid: { top: 10, right: 10, bottom: 10, left: 10, containLabel: false },
+            xAxis: {
+                type: 'category',
+                show: false,
+                data: []
+            },
+            yAxis: {
+                type: 'value',
+                show: false,
+                min: 0,
+                max: 100
+            },
+            series: [{
+                type: 'line',
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { width: 2, color },
+                areaStyle: {
+                    color: {
+                        type: 'linear',
+                        x: 0, y: 0, x2: 0, y2: 1,
+                        colorStops: [
+                            { offset: 0, color: gradientColor },
+                            { offset: 1, color: 'transparent' }
+                        ]
+                    }
+                },
+                data: []
+            }]
+        });
+
+        const createDiskOption = () => ({
+            ...chartTheme,
+            grid: { top: 10, right: 10, bottom: 10, left: 10, containLabel: false },
+            legend: {
+                show: true,
+                bottom: 0,
+                textStyle: { color: '#a0a0b0', fontSize: 10 },
+                itemWidth: 12,
+                itemHeight: 6
+            },
+            xAxis: {
+                type: 'category',
+                show: false,
+                data: []
+            },
+            yAxis: {
+                type: 'value',
+                show: false,
+                min: 0
+            },
+            series: [
+                {
+                    name: '读取',
+                    type: 'line',
+                    smooth: true,
+                    symbol: 'none',
+                    lineStyle: { width: 2, color: '#00f5d4' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0, y: 0, x2: 0, y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(0, 245, 212, 0.3)' },
+                                { offset: 1, color: 'transparent' }
+                            ]
+                        }
+                    },
+                    data: []
+                },
+                {
+                    name: '写入',
+                    type: 'line',
+                    smooth: true,
+                    symbol: 'none',
+                    lineStyle: { width: 2, color: '#f72585' },
+                    areaStyle: {
+                        color: {
+                            type: 'linear',
+                            x: 0, y: 0, x2: 0, y2: 1,
+                            colorStops: [
+                                { offset: 0, color: 'rgba(247, 37, 133, 0.3)' },
+                                { offset: 1, color: 'transparent' }
+                            ]
+                        }
+                    },
+                    data: []
+                }
+            ]
+        });
+
+        cpuChart.setOption(createLineOption('#00f5d4', 'rgba(0, 245, 212, 0.4)'));
+        memoryChart.setOption(createLineOption('#f72585', 'rgba(247, 37, 133, 0.4)'));
+        diskChart.setOption(createDiskOption());
+
+        historyChart.setOption({
+            ...chartTheme,
+            legend: {
+                show: true,
+                bottom: 0,
+                textStyle: { color: '#a0a0b0' },
+                itemWidth: 16,
+                itemHeight: 8
+            },
+            grid: { top: 20, right: 20, bottom: 40, left: 50 },
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: '#1a1a24',
+                borderColor: '#2a2a3a',
+                textStyle: { color: '#fff' },
+                formatter: function(params) {
+                    let result = params[0].name + '<br/>';
+                    params.forEach(p => {
+                        result += p.marker + p.seriesName + ': ' + p.value.toFixed(2) + '%<br/>';
+                    });
+                    return result;
+                }
+            },
+            xAxis: {
+                type: 'category',
+                axisLine: { lineStyle: { color: '#2a2a3a' } },
+                axisLabel: { color: '#a0a0b0', fontSize: 10 },
+                data: []
+            },
+            yAxis: {
+                type: 'value',
+                name: '使用率 (%)',
+                nameTextStyle: { color: '#a0a0b0' },
+                axisLine: { show: false },
+                splitLine: { lineStyle: { color: '#2a2a3a' } },
+                axisLabel: { color: '#a0a0b0' }
+            },
+            series: [
+                {
+                    name: 'CPU',
+                    type: 'line',
+                    smooth: true,
+                    symbol: 'none',
+                    lineStyle: { width: 2, color: '#00f5d4' },
+                    data: []
+                },
+                {
+                    name: '内存',
+                    type: 'line',
+                    smooth: true,
+                    symbol: 'none',
+                    lineStyle: { width: 2, color: '#f72585' },
+                    data: []
+                }
+            ]
+        });
+
+        let cpuData = [];
+        let memoryData = [];
+        let diskReadData = [];
+        let diskWriteData = [];
+        let timeLabels = [];
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function formatUptime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateCharts(data) {
+            const now = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+
+            cpuData.push(data.cpu.usage);
+            if (cpuData.length > MAX_DATA_POINTS) cpuData.shift();
+
+            memoryData.push(data.memory.usage_percent);
+            if (memoryData.length > MAX_DATA_POINTS) memoryData.shift();
+
+            diskReadData.push(data.disk_io.read_speed / 1024 / 1024);
+            if (diskReadData.length > MAX_DATA_POINTS) diskReadData.shift();
+
+            diskWriteData.push(data.disk_io.write_speed / 1024 / 1024);
+            if (diskWriteData.length > MAX_DATA_POINTS) diskWriteData.shift();
+
+            timeLabels.push(now);
+            if (timeLabels.length > MAX_DATA_POINTS) timeLabels.shift();
+
+            cpuChart.setOption({
+                xAxis: { data: timeLabels },
+                series: [{ data: cpuData }]
+            });
+
+            memoryChart.setOption({
+                xAxis: { data: timeLabels },
+                series: [{ data: memoryData }]
+            });
+
+            diskChart.setOption({
+                xAxis: { data: timeLabels },
+                series: [
+                    { data: diskReadData },
+                    { data: diskWriteData }
+                ]
+            });
+
+            document.getElementById('cpuValue').textContent = data.cpu.usage.toFixed(1);
+            document.getElementById('memoryValue').textContent = data.memory.usage_percent.toFixed(1);
+            document.getElementById('diskValue').textContent = (data.disk_io.read_speed / 1024 / 1024).toFixed(2);
+
+            document.getElementById('cpuCores').textContent = data.cpu.per_core.length + ' 核';
+            document.getElementById('memoryTotal').textContent = formatBytes(data.memory.total);
+            document.getElementById('memoryUsed').textContent = formatBytes(data.memory.used);
+            document.getElementById('memoryFree').textContent = formatBytes(data.memory.total - data.memory.used);
+            document.getElementById('diskReadTotal').textContent = formatBytes(data.disk_io.read_bytes);
+            document.getElementById('diskWriteTotal').textContent = formatBytes(data.disk_io.write_bytes);
+            document.getElementById('diskReadSpeed').textContent = formatBytes(data.disk_io.read_speed) + '/s';
+        }
+
+        async function loadHistoryData(duration) {
+            try {
+                const [cpuRes, memoryRes] = await Promise.all([
+                    fetch(`/api/history?metric=cpu&duration=${duration}`),
+                    fetch(`/api/history?metric=memory&duration=${duration}`)
+                ]);
+
+                const cpuData = await cpuRes.json();
+                const memoryData = await memoryRes.json();
+
+                const labels = cpuData.data.map(d => {
+                    const date = new Date(d.timestamp * 1000);
+                    return date.toLocaleTimeString('zh-CN', { hour12: false });
+                });
+
+                historyChart.setOption({
+                    xAxis: { data: labels },
+                    series: [
+                        { name: 'CPU', data: cpuData.data.map(d => d.value) },
+                        { name: '内存', data: memoryData.data.map(d => d.value) }
+                    ]
+                });
+            } catch (error) {
+                console.error('Failed to load history:', error);
+            }
+        }
+
+        async function updateStatus() {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                document.getElementById('uptime').textContent = formatUptime(data.uptime);
+                document.getElementById('dataPoints').textContent = data.data_points;
+            } catch (error) {
+                console.error('Failed to update status:', error);
+            }
+        }
+
+        let ws = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 10;
+
+        function connect() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                reconnectAttempts = 0;
+                document.getElementById('connectionStatus').className = 'connection-status connected';
+                document.getElementById('statusDot').className = 'status-dot';
+                document.getElementById('statusText').textContent = '已连接';
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    updateCharts(data);
+                } catch (error) {
+                    console.error('Failed to parse message:', error);
+                }
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                document.getElementById('connectionStatus').className = 'connection-status disconnected';
+                document.getElementById('statusDot').className = 'status-dot disconnected';
+                document.getElementById('statusText').textContent = '已断开';
+
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    setTimeout(connect, 2000 * reconnectAttempts);
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        document.querySelectorAll('.history-controls .btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.history-controls .btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                loadHistoryData(parseInt(btn.dataset.duration));
+            });
+        });
+
+        window.addEventListener('resize', () => {
+            cpuChart.resize();
+            memoryChart.resize();
+            diskChart.resize();
+            historyChart.resize();
+        });
+
+        connect();
+        loadHistoryData(300);
+        setInterval(updateStatus, 1000);
+    </script>
+</body>
+</html>
